@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "actions": [
+    {
+      "id": "azure.profiles.list",
+      "title": "List saved Azure profiles",
+      "summary": "Lists the Azure Blob Storage connection profiles saved in the Azure panel: id, name, auth kind, storage account, custom endpoint and the container a profile is tied to. Never returns keys, tokens or secrets. If none is saved, ask the user to add one in Commander, under Configs → Connections.",
+      "doc": "actions/azure.profiles.list.md",
+      "class": "read",
+      "exposure": ["agent", "palette"],
+      "input": { "type": "object", "properties": {} },
+      "output": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "description": "Saved profiles, sorted by name",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id":       { "type": "string", "description": "Stable id; always unambiguous as a 'profile' argument" },
+                "name":     { "type": "string", "description": "Display name; also accepted as a 'profile' argument" },
+                "auth":     { "type": "string", "enum": ["entra", "account-key", "sas-token", "environment"] },
+                "account":  { "type": "string", "description": "The storage account name, or null when it comes from the environment" },
+                "endpoint": { "type": "string", "description": "Custom blob endpoint (a sovereign cloud, a custom domain, the Azurite emulator), or null for <account>.blob.core.windows.net" },
+                "container":   { "type": "string", "description": "The container the profile is tied to, or null; the default 'container' argument" },
+                "prefix":   { "type": "string", "description": "The prefix the profile opens at, or null" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "azure.containers.list",
+      "title": "List containers",
+      "summary": "Lists the containers a saved Azure profile can see in its storage account, with the time each was last modified.",
+      "doc": "actions/azure.containers.list.md",
+      "class": "read",
+      "exposure": ["agent", "palette"],
+      "input": {
+        "type": "object",
+        "required": ["profile"],
+        "properties": {
+          "profile": { "type": "string", "description": "Saved profile id or name (see azure.profiles.list)" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "containers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name":         { "type": "string" },
+                "lastModified": { "type": "string", "description": "ISO timestamp, or null" }
+              }
+            }
+          },
+          "note": { "type": "string", "description": "Present when the list is only the profile's own container" }
+        }
+      }
+    },
+    {
+      "id": "azure.list",
+      "title": "List blobs in a container",
+      "summary": "Lists one page of blobs under a prefix: the immediate children (folders and blobs) or, with recursive, every blob below it.",
+      "doc": "actions/azure.list.md",
+      "class": "read",
+      "exposure": ["agent", "palette"],
+      "input": {
+        "type": "object",
+        "required": ["profile"],
+        "properties": {
+          "profile":           { "type": "string", "description": "Saved profile id or name" },
+          "container":            { "type": "string", "description": "Container; defaults to the profile's own container" },
+          "prefix":            { "type": "string", "description": "Blob name prefix to list, usually ending in '/'; defaults to the container root (or the profile's prefix in its own container)" },
+          "recursive":         { "type": "boolean", "default": false, "description": "List every blob under the prefix instead of grouping deeper ones into folders" },
+          "limit":             { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1000, "description": "Most entries in this page" },
+          "continuationToken": { "type": "string", "description": "nextContinuationToken from the previous page" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "container":  { "type": "string" },
+          "prefix":  { "type": "string" },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key":          { "type": "string", "description": "Full blob name; folders end in '/'" },
+                "type":         { "type": "string", "enum": ["folder", "blob"] },
+                "size":         { "type": "integer", "description": "Bytes; null for folders" },
+                "lastModified": { "type": "string", "description": "ISO timestamp; null for folders" },
+                "accessTier":   { "type": "string", "description": "Hot, Cool, Cold or Archive; null when not reported" }
+              }
+            }
+          },
+          "nextContinuationToken": { "type": "string", "description": "Pass back to get the next page; null on the last page" },
+          "truncated": { "type": "boolean", "description": "Whether more pages follow" }
+        }
+      }
+    },
+    {
+      "id": "azure.head",
+      "title": "Get a blob's details",
+      "summary": "Returns a blob's size, modification time, access tier and ETag without downloading it.",
+      "doc": "actions/azure.head.md",
+      "class": "read",
+      "exposure": ["agent", "palette"],
+      "input": {
+        "type": "object",
+        "required": ["profile", "key"],
+        "properties": {
+          "profile": { "type": "string", "description": "Saved profile id or name" },
+          "container":  { "type": "string", "description": "Container; defaults to the profile's own container" },
+          "key":     { "type": "string", "description": "Full blob name" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "container":       { "type": "string" },
+          "key":          { "type": "string" },
+          "size":         { "type": "integer" },
+          "lastModified": { "type": "string", "description": "ISO timestamp" },
+          "accessTier": { "type": "string" },
+          "etag":         { "type": "string" }
+        }
+      }
+    },
+    {
+      "id": "azure.read",
+      "title": "Read a blob",
+      "summary": "Downloads the start of a blob (256 KB by default, up to 4 MB) and returns it as text, or as base64 when it is binary.",
+      "doc": "actions/azure.read.md",
+      "class": "read",
+      "exposure": ["agent", "palette"],
+      "input": {
+        "type": "object",
+        "required": ["profile", "key"],
+        "properties": {
+          "profile":  { "type": "string", "description": "Saved profile id or name" },
+          "container":   { "type": "string", "description": "Container; defaults to the profile's own container" },
+          "key":      { "type": "string", "description": "Full blob name" },
+          "maxBytes": { "type": "integer", "minimum": 1, "maximum": 4194304, "default": 262144, "description": "Most bytes to return" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "container":    { "type": "string" },
+          "key":       { "type": "string" },
+          "size":      { "type": "integer", "description": "The whole blob's size in bytes" },
+          "encoding":  { "type": "string", "enum": ["utf-8", "base64"] },
+          "content":   { "type": "string" },
+          "truncated": { "type": "boolean", "description": "Whether the blob is longer than what was returned" }
+        }
+      }
+    },
+    {
+      "id": "azure.write",
+      "title": "Write a blob",
+      "summary": "Creates or replaces one blob with the given content. Replacing an existing blob asks the user first, showing a diff for text.",
+      "doc": "actions/azure.write.md",
+      "class": "write",
+      "exposure": ["agent", "palette"],
+      "input": {
+        "type": "object",
+        "required": ["profile", "key", "content"],
+        "properties": {
+          "profile":  { "type": "string", "description": "Saved profile id or name" },
+          "container":   { "type": "string", "description": "Container; defaults to the profile's own container" },
+          "key":      { "type": "string", "description": "Full blob name" },
+          "content":  { "type": "string", "description": "The blob's complete new content" },
+          "encoding": { "type": "string", "enum": ["utf-8", "base64"], "default": "utf-8", "description": "How 'content' is encoded" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "container":       { "type": "string" },
+          "key":          { "type": "string" },
+          "bytesWritten": { "type": "integer" },
+          "created":      { "type": "boolean", "description": "Whether the blob is new" },
+          "unchanged":    { "type": "boolean", "description": "Whether the blob already had exactly this content, so nothing was written" }
+        }
+      }
+    },
+    {
+      "id": "azure.copy",
+      "title": "Copy a blob",
+      "summary": "Copies one blob within a profile (server-side) or between profiles, storage accounts and endpoints, without its content passing through the caller.",
+      "doc": "actions/azure.copy.md",
+      "class": "write",
+      "exposure": ["agent", "palette"],
+      "input": {
+        "type": "object",
+        "required": ["fromProfile", "fromKey", "toKey"],
+        "properties": {
+          "fromProfile": { "type": "string", "description": "Profile to copy from" },
+          "fromContainer":  { "type": "string", "description": "Container to copy from; defaults to fromProfile's own container" },
+          "fromKey":     { "type": "string", "description": "Full name of the blob to copy" },
+          "toProfile":   { "type": "string", "description": "Profile to copy to; defaults to fromProfile" },
+          "toContainer":    { "type": "string", "description": "Container to copy to; defaults to toProfile's own container, else fromContainer" },
+          "toKey":       { "type": "string", "description": "Full blob name to copy to" },
+          "overwrite":   { "type": "boolean", "default": false, "description": "Replace an existing blob at toKey (the user is asked to confirm)" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "from":       { "type": "string", "description": "az:// address copied from" },
+          "to":         { "type": "string", "description": "az:// address copied to" },
+          "bytes":      { "type": "integer" },
+          "serverSide": { "type": "boolean", "description": "Whether Azure copied it inside the storage account, without the bytes leaving it" },
+          "replaced":   { "type": "boolean", "description": "Whether an existing blob was replaced" }
+        }
+      }
+    }
+  ]
+}

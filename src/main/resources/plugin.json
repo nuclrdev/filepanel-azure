@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "version": "${project.version}",
+  "platformSdkVersion": "${platform.sdk.min.version}",
+  "icon": "icon.svg",
+	"plugins": [
+		{
+			"class": "dev.nuclr.plugin.core.panel.azure.AzureFilePanelPlugin",
+			"type": "FilePanel",
+			"id": "dev.nuclr.plugin.core.panel.azure",
+			"name": "Azure Blob Storage Panel",
+			"version": "${project.version}",
+			"description": "Azure Blob Storage browser: browse and manage containers and blobs, upload and download files, sign in with Microsoft Entra ID, an account key or a SAS token.",
+			"author": "Nuclr Development Team",
+			"license": "Apache-2.0",
+			"website": "https://nuclr.dev",
+			"pageUrl": "https://github.com/nuclrdev/filepanel-azure",
+			"docUrl": "https://github.com/nuclrdev/filepanel-azure",
+			"developer": "Official",
+			"singleton": false,
+			"connections": true,
+			"share": { "label": "Azure" }
+		}
+	]
+}
